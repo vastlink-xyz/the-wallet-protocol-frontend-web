@@ -1,18 +1,36 @@
-import {
-  LitRelay,
-} from '@lit-protocol/lit-auth-client';
-import { LitNodeClient } from '@lit-protocol/lit-node-client';
-import { SELECTED_LIT_NETWORK } from './config';
+import { createLitClient } from '@lit-protocol/lit-client';
+import { createAuthManager, storagePlugins } from '@lit-protocol/auth';
+import { getSelectedLitNetwork } from './config';
+import type { NagaLitClient } from '@lit-protocol/lit-client';
 
-// Initialize Lit Node Client
-export const litNodeClient: LitNodeClient = new LitNodeClient({
-  alertWhenUnauthorized: false,
-  litNetwork: SELECTED_LIT_NETWORK,
-  debug: true,
-});
+let _litClient: NagaLitClient | null = null;
 
-// Initialize LitRelay
-export const litRelay = new LitRelay({
-  relayUrl: LitRelay.getRelayUrl(SELECTED_LIT_NETWORK),
-  relayApiKey: process.env.NEXT_PUBLIC_LIT_RELAYER_API_KEY!,
-});
+/**
+ * Returns a shared Lit v8 client instance, creating it lazily on first call.
+ * Replaces the v7 `litNodeClient` singleton.
+ */
+export async function getLitClient(): Promise<NagaLitClient> {
+  if (!_litClient) {
+    const network = await getSelectedLitNetwork();
+    _litClient = await createLitClient({ network });
+  }
+  return _litClient;
+}
+
+let _litAuthManager: ReturnType<typeof createAuthManager> | null = null;
+
+/**
+ * Returns a shared auth manager instance, creating it lazily on first call.
+ * Lazy to avoid accessing localStorage during SSR.
+ */
+export function getLitAuthManager(): ReturnType<typeof createAuthManager> {
+  if (!_litAuthManager) {
+    _litAuthManager = createAuthManager({
+      storage: storagePlugins.localStorage({
+        appName: 'vastlink',
+        networkName: process.env.NEXT_PUBLIC_LIT_NETWORK ?? 'naga-dev',
+      }),
+    });
+  }
+  return _litAuthManager;
+}

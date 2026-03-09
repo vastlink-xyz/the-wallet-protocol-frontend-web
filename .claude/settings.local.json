@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(gh api repos/LIT-Protocol/custom-auth-github-example/contents/src/getPkpSessionSigs.ts --jq '.content')",
+      "Bash(npm show @lit-protocol/lit-client version)",
+      "Bash(npm show @lit-protocol/networks version)",
+      "Bash(npm show @lit-protocol/auth version)",
+      "Bash(npm show @lit-protocol/contracts version)",
+      "Bash(npm show @lit-protocol/constants version)",
+      "Bash(npm show @lit-protocol/types version)",
+      "Bash(npm show @lit-protocol/auth-helpers version)"
+    ]
+  }
+}

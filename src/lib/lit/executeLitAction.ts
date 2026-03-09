@@ -1,38 +1,31 @@
-import {
-  SessionSigs,
-} from '@lit-protocol/types';
-import { litNodeClient } from './providers';
+import { getLitClient } from './providers';
 
 /**
- * Execute permanently bound Lit Action
- * This function ensures operations can only be executed with the specified IPFS ID
+ * Execute a permanently bound Lit Action (identified only by IPFS ID).
+ * In v8, accepts an `authContext` returned by `getMultiProviderAuthContext`.
  */
 export async function executeSecuredLitAction({
   pkpPublicKey,
   litActionIpfsId,
   sessionSigs,
-  jsParams
+  jsParams,
 }: {
   pkpPublicKey: string;
   litActionIpfsId: string;
-  sessionSigs: SessionSigs;
+  /** v8 auth context (or legacy sessionSigs for backward compat) */
+  sessionSigs: any;
   jsParams: any;
 }): Promise<any> {
-  // Connect to Lit network (if not already connected)
-  if (!litNodeClient.ready) {
-    await litNodeClient.connect();
-  }
-  
   console.log(`Executing secured Lit Action: ${litActionIpfsId}`);
-  console.log(pkpPublicKey)
-  
-  // Execute Lit Action using only its IPFS ID
-  // Note: No code string option provided, only using IPFS ID
-  const response = await litNodeClient.executeJs({
-    ipfsId: litActionIpfsId, // Use IPFS ID to ensure immutability
-    sessionSigs,
+  console.log(pkpPublicKey);
+
+  const litClient = await getLitClient();
+
+  const response = await litClient.executeJs({
+    ipfsId: litActionIpfsId,
+    authContext: sessionSigs,
     jsParams,
   });
-  
+
   return response;
 }

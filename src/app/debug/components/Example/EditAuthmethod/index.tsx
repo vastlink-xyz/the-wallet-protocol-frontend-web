@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { litNodeClient } from "@/lib/lit/providers";
+import { getLitClient } from "@/lib/lit/providers";
 import { log } from "@/lib/utils";
 import { LitActionResource, LitPKPResource } from "@lit-protocol/auth-helpers";
 import { AUTH_METHOD_SCOPE, AUTH_METHOD_TYPE, LIT_ABILITY, LIT_NETWORK } from "@lit-protocol/constants";
@@ -9,8 +9,7 @@ import { useState, useEffect } from "react";
 import { useAuthContext } from "@/hooks/useAuthContext";
 import { getLitActionIpfsCid, mintPKP, SELECTED_LIT_NETWORK, uploadViaPinata } from "@/lib/lit";
 import { getMultiProviderSessionSigs } from "@/lib/lit/pkpManager";
-import { PKPEthersWallet } from "@lit-protocol/pkp-ethers";
-import { LitContracts } from "@lit-protocol/contracts-sdk";
+
 import { editAuthmethodForDebugLitActionCode } from "@/app/debug/components/Example/EditAuthmethod/edit-authmethod-for-debug";
 import { Loader2 } from "lucide-react";
 
@@ -84,9 +83,9 @@ export function EditAuthmethod({
       outputFormat: 'hex',
     })
     const authMethodType = authMethod.authMethodType
-    const response = await litNodeClient.executeJs({
+    const response = await (await getLitClient()).executeJs({
       code: editAuthmethodForDebugLitActionCode,
-      sessionSigs,
+      authContext: sessionSigs,
       jsParams: {
         pkpPublicKey: actionPkp?.publicKey,
         litDatilNetwork: SELECTED_LIT_NETWORK,
@@ -133,9 +132,9 @@ export function EditAuthmethod({
     log('sessionSigs', sessionSigs)
     const authMethodType = authMethod.authMethodType
     const authMethodId = authMethod.authMethodId
-    const response = await litNodeClient.executeJs({
+    const response = await (await getLitClient()).executeJs({
       code: editAuthmethodForDebugLitActionCode,
-      sessionSigs,
+      authContext: sessionSigs,
       jsParams: {
         pkpPublicKey: actionPkp.publicKey,
         litDatilNetwork: SELECTED_LIT_NETWORK,
@@ -180,27 +179,8 @@ export function EditAuthmethod({
           providerType: authMethod.providerType,
           userEmail: authMethod.primaryEmail,
         });
-        
-        const pkpWallet = new PKPEthersWallet({
-          controllerSessionSigs: sessionSigs,
-          pkpPubKey: actionPkp.publicKey,
-          litNodeClient: litNodeClient,
-        });
-        
-        await pkpWallet.init();
-        log('pkpWallet init')
 
-        const litContracts = new LitContracts({
-          signer: pkpWallet,
-        });
-        await litContracts.connect();
-        log('litcontract conneected')
-
-        const permittedActions = await litContracts.pkpPermissionsContractUtils.read.getPermittedActions(actionPkp.tokenId)
-        log('permitted actions', permittedActions)
-
-        const permittedAuthMethods = await litContracts.pkpPermissionsContract.read.getPermittedAuthMethods(actionPkp.tokenId)
-        log('permitted authmethods', permittedAuthMethods)
+        log('handleCheckPermittedAuthmethods: LitContracts removed in v8. Use chainApi on the network module instead.');
       } else {
         console.error('AuthMethod type not supported. Please use VastbaseAuthMethod.');
         log('AuthMethod type not supported');

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useCallback, ReactNode, useState, useEffect } from 'react';
-import { SessionSigs } from '@lit-protocol/types';
+import { SessionSigsMap } from '@lit-protocol/types';
 import { onAuthStateChanged } from 'firebase/auth';
 import { getMultiProviderSessionSigs } from '@/lib/lit';
 import { getAuthMethodFromStorage, setAuthMethodToStorage, setTokenToStorage, getTokenFromStorage } from '@/lib/storage/authmethod';
@@ -232,7 +232,7 @@ export function AuthMethodProvider({ children }: AuthMethodProviderProps) {
    * Re-fetch on each call, following Lit Protocol best practices
    * Uses getCurrentAccessToken to get latest token dynamically
    */
-  const getCustomAuthSessionSigs = useCallback(async (): Promise<SessionSigs | null> => {
+  const getCustomAuthSessionSigs = useCallback(async (): Promise<SessionSigsMap | null> => {
     // Check required authentication information
     if (!authMethod) {
       console.warn('getCustomAuthSessionSigs: Missing authMethod');

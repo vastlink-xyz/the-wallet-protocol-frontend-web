@@ -1,4 +1,4 @@
-import { IRelayPKP, SessionSigs } from "@lit-protocol/types";
+import { IRelayPKP, SessionSigsMap } from "@lit-protocol/types";
 import { EditAuthmethod } from "./EditAuthmethod";
 import { ExecuteLitActionCode } from "./ExecuteLitActionCode";
 import { Upgrade } from "./Upgrade";
@@ -17,7 +17,7 @@ export function Example() {
   // Use hook for stable auth method reference
   const { authMethod, getCustomAuthSessionSigs } = useAuthContext();
   const { userData } = useUserData();
-  const [sessionSigs, setSessionSigs] = useState<SessionSigs | null>(null);
+  const [sessionSigs, setSessionSigs] = useState<SessionSigsMap | null>(null);
 
   const [loading, setLoading] = useState(false);
   // Add state for active tab

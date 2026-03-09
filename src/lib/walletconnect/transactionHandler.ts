@@ -8,8 +8,9 @@ import { AuthProviderType } from '@/lib/lit/custom-auth'
 import { IRelayPKP } from '@lit-protocol/types'
 import { MultisigWallet } from '@/app/api/multisig/storage'
 import { User } from '@/app/api/user/storage'
-import { litActionContext, litNodeClient } from '@/lib/lit'
+import { litActionContext } from '@/lib/lit'
 import { getMultiProviderSessionSigs } from '@/lib/lit/pkpManager'
+import { getLitClient } from '@/lib/lit/providers'
 import { getPersonalSignIpfsId, getPersonalTransactionIpfsId } from '@/lib/lit/ipfs-id-env'
 import { getVastbaseAuthMethodType } from '@/lib/lit/custom-auth'
 import { ethers } from 'ethers'
@@ -150,18 +151,14 @@ async function handlePersonalSign(params: TransactionHandlerParams): Promise<str
       userEmail,
     })
     
-    // Connect to Lit network if not connected
-    if (!litNodeClient.ready) {
-      await litNodeClient.connect()
-    }
-    
     // Get the correct IPFS ID for personal signing
     const litActionIpfsId = await getPersonalSignIpfsId('base58')
-    
+
     // Execute the signing Lit Action using IPFS ID (same as proposal signing)
-    const result = await litNodeClient.executeJs({
+    const litClient = await getLitClient()
+    const result = await litClient.executeJs({
       ipfsId: litActionIpfsId,
-      sessionSigs,
+      authContext: sessionSigs,
       jsParams: {
         message: messageString,
         publicKey: userPkp.publicKey,
@@ -253,18 +250,14 @@ async function handleSignTypedData(params: TransactionHandlerParams): Promise<st
       userEmail,
     })
     
-    // Connect to Lit network if not connected
-    if (!litNodeClient.ready) {
-      await litNodeClient.connect()
-    }
-    
     // Get the personal transaction IPFS ID (reuse existing Lit Action)
     const litActionIpfsId = await getPersonalTransactionIpfsId('base58')
-    
+
     // Execute the Lit Action, passing the hash as "transaction data"
-    const result = await litNodeClient.executeJs({
+    const litClient = await getLitClient()
+    const result = await litClient.executeJs({
       ipfsId: litActionIpfsId,
-      sessionSigs,
+      authContext: sessionSigs,
       jsParams: {
         publicKey: userPkp.publicKey,
         toSignTransaction: hashBytes, // Pass hash as "transaction"

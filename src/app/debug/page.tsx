@@ -1,9 +1,10 @@
 'use client'
 
 import { Button } from "@/components/ui/button"
-import { getLitActionIpfsCid, getPKPs, litNodeClient, getMultiProviderSessionSigs, mintPersonalPKP, SELECTED_LIT_NETWORK, litActionContext } from "@/lib/lit"
+import { getLitActionIpfsCid, getPKPs, getMultiProviderSessionSigs, mintPersonalPKP, SELECTED_LIT_NETWORK, litActionContext } from "@/lib/lit"
+import { getLitClient } from "@/lib/lit/providers"
 import { log } from "@/lib/utils";
-import { AccessControlConditions, SessionSigs } from "@lit-protocol/types";
+import { AccessControlConditions } from "@lit-protocol/types";
 import { useEffect, useState } from "react";
 import { AUTH_METHOD_SCOPE, AUTH_METHOD_TYPE, LIT_ABILITY, LIT_CHAINS, LIT_NETWORK } from "@lit-protocol/constants";
 import { Example } from "./components/Example";
@@ -13,10 +14,8 @@ import { User } from '@/app/api/user/storage';
 import { fetchEthTransactionHistory } from "@/lib/web3/eth";
 import { getChainIdByChainName } from "@/lib/web3/token";
 import { personalSignLitActionCode } from "@/lib/lit-action-code/proposal-sign.lit";
-import { encryptString } from "@lit-protocol/encryption";
 import { decryptDebugLitActionCode } from "./decrypt-lit-action";
-import { LitContracts } from "@lit-protocol/contracts-sdk";
-import { PKPEthersWallet } from "@lit-protocol/pkp-ethers";
+
 import { litActionCodeForCommonUpgradableProxy } from "@/lib/lit-action-code/common-upgradable-proxy.lit";
 import { toast } from "react-toastify";
 import { Encryption } from "./components/Encryption";
@@ -28,9 +27,9 @@ import { Encryption } from "./components/Encryption";
 // }
 
 const pkp = {
-  "ethAddress" : "0x3c15E16424239D5007c7a910887B2bfFed709764",
-  "publicKey" : "0x04d3a7a0e3aebbbfc1ebebec1f20cbe2514b73f0ef80445fc5c4d0051104415086691ed52507ca9d988f62a2572066d97d2506252efc18903b1bb4e17eb0e7a1fb",
-  "tokenId" : "0x74b08d483cdb5b192073500443e528deab59c76a57ae44f5dce603b0554b54d7",
+  "ethAddress": "0x3c15E16424239D5007c7a910887B2bfFed709764",
+  "publicKey": "0x04d3a7a0e3aebbbfc1ebebec1f20cbe2514b73f0ef80445fc5c4d0051104415086691ed52507ca9d988f62a2572066d97d2506252efc18903b1bb4e17eb0e7a1fb",
+  "tokenId": "0x74b08d483cdb5b192073500443e528deab59c76a57ae44f5dce603b0554b54d7",
 }
 
 const accessControlConditions: AccessControlConditions = [
@@ -51,7 +50,7 @@ const accessControlConditions: AccessControlConditions = [
 export default function DebugPage() {
   const { authMethod, getCurrentAccessToken } = useAuthContext();
   const { userData } = useUserData();
-  const [sessionSigs, setSessionSigs] = useState<SessionSigs | null>(null);
+  const [sessionSigs, setSessionSigs] = useState<any | null>(null);
   const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
@@ -108,7 +107,7 @@ export default function DebugPage() {
     const data = await response.json()
     log('response', data)
   }
-  
+
   const handleExecuteLitActionCode = async () => {
     if (!authMethod || !sessionSigs) {
       return
@@ -122,13 +121,10 @@ export default function DebugPage() {
 
     const authMethodId = authMethod.authMethodId
 
-    if (!litNodeClient.ready) {
-      await litNodeClient.connect()
-    }
-
-    const res = await litNodeClient.executeJs({
+    const litClient = await getLitClient();
+    const res = await litClient.executeJs({
       code: personalSignLitActionCode,
-      sessionSigs,
+      authContext: sessionSigs,
       jsParams: {
         authParams: {
           accessToken,
@@ -147,12 +143,12 @@ export default function DebugPage() {
   const handleEncrypt = async () => {
     const inputText = 'Hello, world!'
 
-    const { ciphertext, dataToEncryptHash } = await litNodeClient.encrypt({
+    const { ciphertext, dataToEncryptHash } = await (await getLitClient()).encrypt({
       dataToEncrypt: new TextEncoder().encode(
         inputText
       ),
       accessControlConditions,
-  });
+    });
 
     log('ciphertext', ciphertext)
     log('dataToEncryptHash', dataToEncryptHash)
@@ -164,10 +160,6 @@ export default function DebugPage() {
   const handleDecrypt = async () => {
     if (!authMethod || !sessionSigs) {
       return
-    }
-
-    if (!litNodeClient.ready) {
-      await litNodeClient.connect()
     }
 
     const ciphertext = localStorage.getItem('demoEncryptionCiphertext')
@@ -205,9 +197,10 @@ export default function DebugPage() {
 
     log('decryptIpfsIdHex', decryptIpfsIdHex)
 
-    const res = await litNodeClient.executeJs({
+    const litClientForDecrypt = await getLitClient();
+    const res = await litClientForDecrypt.executeJs({
       ipfsId: decryptIpfsId,
-      sessionSigs,
+      authContext: sessionSigs,
       jsParams: {
         accessControlConditions,
         ciphertext,
@@ -229,9 +222,10 @@ export default function DebugPage() {
         outputFormat: 'hex',
       })
 
-      const response = await litNodeClient.executeJs({
+      const litClient = await getLitClient();
+      const response = await litClient.executeJs({
         code: litActionCodeForCommonUpgradableProxy,
-        sessionSigs,
+        authContext: sessionSigs,
         jsParams: {
           publicKey: pkp.publicKey,
           litDatilNetwork: SELECTED_LIT_NETWORK,
@@ -254,36 +248,7 @@ export default function DebugPage() {
 
 
   const handleCheckPermittedLitActions = async () => {
-    if (!authMethod || !sessionSigs) {
-      return
-    }
-
-    try {
-      if (!litNodeClient.ready) {
-        await litNodeClient.connect();
-      }
-
-      const pkpWallet = new PKPEthersWallet({
-        controllerSessionSigs: sessionSigs,
-        pkpPubKey: pkp.publicKey,
-        litNodeClient: litNodeClient,
-      });
-      
-      await pkpWallet.init();
-      log('pkpWallet init')
-
-      const litContracts = new LitContracts({
-        signer: pkpWallet,
-      });
-      await litContracts.connect();
-      log('litcontract conneected')
-
-      const permittedActions = await litContracts.pkpPermissionsContractUtils.read.getPermittedActions(pkp.tokenId)
-      log('permitted actions', permittedActions)
-    } catch (err) {
-      log('err', err);
-    } finally {
-    }
+    log('LitContracts removed in v8. Use chainApi on the network module instead.');
   }
 
   const handleGetMultiProviderSessionSigs = async () => {
@@ -322,7 +287,7 @@ export default function DebugPage() {
 
     try {
       toast.info('Minting Personal PKP...');
-      
+
       const pkp = await mintPersonalPKP({
         userEmail: authMethod.primaryEmail,
         providerType: authMethod.providerType,
@@ -330,7 +295,7 @@ export default function DebugPage() {
 
       log('Personal PKP minted successfully:', pkp);
       toast.success(`Personal PKP minted! Address: ${pkp.ethAddress}`);
-      
+
     } catch (error: any) {
       console.error('Error minting personal PKP:', error);
       toast.error(`Error minting PKP: ${error.message || error}`);

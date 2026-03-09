@@ -1,4 +1,3 @@
-import { SessionSigs } from '@lit-protocol/types';
 import { VastbaseAuthMethod, AuthProviderType } from '@/lib/lit/custom-auth';
 
 /**
@@ -8,8 +7,8 @@ export interface AuthContextValue {
   /** Current authentication method object */
   authMethod: VastbaseAuthMethod | null;
   
-  /** Method to get Custom Auth Session Signatures */
-  getCustomAuthSessionSigs: () => Promise<SessionSigs | null>;
+  /** Method to get Custom Auth Session Signatures / Auth Context (v8) */
+  getCustomAuthSessionSigs: () => Promise<any | null>;
   
   /** Method to update authentication method */
   updateAuthMethod: (newAuthMethod: VastbaseAuthMethod | null) => void;

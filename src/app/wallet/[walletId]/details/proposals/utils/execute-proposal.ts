@@ -1,5 +1,6 @@
 import { MessageProposal, MultisigWallet } from "@/app/api/multisig/storage";
-import { litActionContext, litNodeClient } from "@/lib/lit";
+import { litActionContext } from "@/lib/lit";
+import { getLitClient } from "@/lib/lit/providers";
 import { getMultisigTransactionIpfsId, getUpdateWalletIpfsId } from "@/lib/lit/ipfs-id-env";
 import { log } from "@/lib/utils";
 import { IRelayPKP } from "@lit-protocol/types";
@@ -60,9 +61,10 @@ export const executeWalletSettingsProposal = async ({
 
   const updateWalletIpfsId = await getUpdateWalletIpfsId("base58")
 
-  const litActionResponse = await litNodeClient.executeJs({
+  const litClient = await getLitClient();
+  const litActionResponse = await litClient.executeJs({
     ipfsId: updateWalletIpfsId,
-    sessionSigs,
+    authContext: sessionSigs,
     jsParams: {
       authParams: {
         accessToken,
@@ -253,9 +255,10 @@ export const executeTransactionProposal = async ({
   log('ipfsid', litActionIpfsId)
 
   // Execute the Lit Action using the multisig verification
-  const response = await litNodeClient.executeJs({
+  const litClient = await getLitClient();
+  const response = await litClient.executeJs({
     ipfsId: litActionIpfsId,
-    sessionSigs,
+    authContext: sessionSigs,
     jsParams,
   })
   

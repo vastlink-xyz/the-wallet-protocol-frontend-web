@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 
-import { LitRelay } from '@lit-protocol/lit-auth-client';
-import { LitNodeClient } from '@lit-protocol/lit-node-client';
+// v8 migration: @lit-protocol/lit-auth-client and @lit-protocol/lit-node-client removed
 
 import { ExecuteTransactionParams, executePersonalTransaction } from '@/services/personalTransactionService';
 import { AuthProviderType } from '@/lib/lit/custom-auth';
@@ -98,10 +97,12 @@ const user_A_creates_a_team_wallet = async () => {
     currentUserEmail: "johnny@vastlink.xyz",
     hasUnregisteredUsers: false,
     handleWalletInvitations: async () => {},
-    toastSuccess: () => {},
+    otherSigners: [],
+    unregisteredUsers: [],
+    toastSuccess: (_count: number) => {},
   }
 
-  return await createTeamWallet(input);
+  return await createTeamWallet(input as any);
 };
 
 const user_A_creates_a_proposal_which_requires_user_B_to_approve = async () => {
@@ -442,7 +443,7 @@ const user_B_executes_the_proposal = async (proposal: any, wallet: any) => {
     mfaMethodId: null,
   };
 
-  const res1 = await executeTransactionProposal(input);
+  const res1 = await executeTransactionProposal(input as any);
 
   return res1;
 }

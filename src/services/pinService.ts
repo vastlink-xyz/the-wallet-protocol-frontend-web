@@ -1,6 +1,6 @@
-import { encryptString } from "@lit-protocol/encryption";
 import { executeSecuredLitAction } from "@/lib/lit/executeLitAction";
-import { getMultiProviderSessionSigs, litNodeClient } from "@/lib/lit";
+import { getMultiProviderSessionSigs } from "@/lib/lit";
+import { getLitClient } from "@/lib/lit/providers";
 import { VastbaseAuthMethod } from "@/lib/lit/custom-auth";
 import { SecurityLayer } from "@/types/security";
 import { getDecryptAndCombineIpfsId } from "@/lib/lit/ipfs-id-env";
@@ -44,16 +44,11 @@ export class PinService {
         },
       },
     ];
-    if (!litNodeClient.ready) {
-      await litNodeClient.connect();
-    }
-    const { ciphertext, dataToEncryptHash } = await encryptString(
-      {
-        accessControlConditions,
-        dataToEncrypt: pinHashHex,
-      },
-      litNodeClient
-    );
+    const litClient = await getLitClient();
+    const { ciphertext, dataToEncryptHash } = await litClient.encrypt({
+      accessControlConditions: accessControlConditions as any,
+      dataToEncrypt: new TextEncoder().encode(pinHashHex),
+    });
     return {
       encryptedPinHash: ciphertext,
       dataToEncryptHash,
@@ -74,9 +69,6 @@ export class PinService {
       throw new Error('PIN must be exactly 6 digits');
     }
     try {
-      if (!litNodeClient.ready) {
-        await litNodeClient.connect();
-      }
       const sessionSigs = await getMultiProviderSessionSigs({
         pkpPublicKey: userData.litActionPkp.publicKey,
         pkpTokenId: userData.litActionPkp.tokenId,

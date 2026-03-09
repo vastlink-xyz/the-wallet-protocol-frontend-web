@@ -39,7 +39,7 @@ export function useAuthContext(): AuthContextValue {
  * 
  * Convenient hook to get Custom Auth Session Signatures
  * 
- * @returns Promise<SessionSigs | null> - Session signatures or null
+ * @returns Promise<SessionSigsMap | null> - Session signatures or null
  * 
  * @example
  * ```tsx

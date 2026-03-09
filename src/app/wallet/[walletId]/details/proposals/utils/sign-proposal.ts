@@ -1,5 +1,6 @@
 import { MessageProposal, MultisigWallet } from "@/app/api/multisig/storage";
-import { litActionContext, litNodeClient } from "@/lib/lit";
+import { litActionContext } from "@/lib/lit";
+import { getLitClient } from "@/lib/lit/providers";
 import { getPersonalSignIpfsId } from "@/lib/lit/ipfs-id-env";
 import { log } from "@/lib/utils";
 import { IRelayPKP } from "@lit-protocol/types";
@@ -39,10 +40,6 @@ export const approveProposal = async ({
   const litActionIpfsId = await getPersonalSignIpfsId('base58')
   log('litActionIpfsId', litActionIpfsId)
 
-  if (!litNodeClient.ready) {
-    await litNodeClient.connect();
-  }
-
   const sessionSigs = await getMultiProviderSessionSigs({
     pkpPublicKey: userPkp.publicKey,
     pkpTokenId: userPkp.tokenId,
@@ -52,9 +49,10 @@ export const approveProposal = async ({
   })
   log('session sigs', sessionSigs)
 
-  const actionResponse = await litNodeClient.executeJs({
+  const litClient = await getLitClient()
+  const actionResponse = await litClient.executeJs({
     ipfsId: litActionIpfsId,
-    sessionSigs,
+    authContext: sessionSigs,
     jsParams: {
       message: proposal.message,
       publicKey: userPkp.publicKey,

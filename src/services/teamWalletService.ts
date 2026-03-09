@@ -1,9 +1,7 @@
-import { 
+import {
     litActionContext,
-    litNodeClient, 
     mintPKP
 } from '@/lib/lit'
-import { encryptString } from '@lit-protocol/encryption'
 import { AUTH_METHOD_SCOPE, AUTH_METHOD_TYPE } from '@lit-protocol/constants'
 import axios from 'axios'
 import { TokenType } from '@/lib/web3/token'
@@ -13,7 +11,7 @@ import { getCreateWalletIpfsId, getMultisigTransactionIpfsId, getUpdateWalletIpf
 import { MFASettings, MultisigWallet, MultisigWalletMetadata } from '@/app/api/multisig/storage'
 import { getVastbaseAuthMethodType, VastbaseAuthMethod, AuthProviderType } from '@/lib/lit/custom-auth'
 import { BASE_URL } from '@/constants'
-import { SessionSigsMap } from '@lit-protocol/types'
+import { getLitClient } from '@/lib/lit/providers'
 
 type WalletSigner = { ethAddress?: string } & Record<string, any>
 
@@ -131,11 +129,6 @@ export const createTeamWallet = async ({
     console.log('Creating the team wallet with threshold:', actualThreshold, 'and signers:', actualSigners.length);
     console.log('Data to encrypt:', JSON.stringify(dataToEncrypt, null, 2));
 
-    // Connect to Lit node if not already connected
-    if (!litNodeClient.ready) {
-        await litNodeClient.connect();
-    }
-
     // Setup access control
     const updateWalletIpfsId = await getUpdateWalletIpfsId("base58");
     const accessControlConditions = [
@@ -153,13 +146,11 @@ export const createTeamWallet = async ({
     ];
 
     // Encrypt data
-    const { ciphertext, dataToEncryptHash } = await encryptString(
-        {
-            accessControlConditions,
-            dataToEncrypt: JSON.stringify(dataToEncrypt),
-        },
-        litNodeClient,
-    );
+    const litClient = await getLitClient();
+    const { ciphertext, dataToEncryptHash } = await litClient.encrypt({
+        accessControlConditions: accessControlConditions as any,
+        dataToEncrypt: new TextEncoder().encode(JSON.stringify(dataToEncrypt)),
+    });
     log('encrypt data');
 
     if (!sessionSigs) {
@@ -168,9 +159,9 @@ export const createTeamWallet = async ({
     log('session sigs', sessionSigs);
 
     // Execute Lit Action to create wallet
-    const litActionRes = await litNodeClient.executeJs({
+    const litActionRes = await litClient.executeJs({
         ipfsId: createWalletIpfsId,
-        sessionSigs,
+        authContext: sessionSigs,
         jsParams: {
             authParams: {
             accessToken,

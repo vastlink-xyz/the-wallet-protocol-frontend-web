@@ -1,4 +1,5 @@
-import { getLitActionIpfsCid, litActionContext, litNodeClient, mintPersonalPKP, SELECTED_LIT_NETWORK } from "@/lib/lit";
+import { getLitActionIpfsCid, litActionContext, mintPersonalPKP, SELECTED_LIT_NETWORK } from "@/lib/lit";
+import { getLitClient } from "@/lib/lit/providers";
 import { useCustomAuthSessionSigs } from "@/hooks/useAuthContext";
 import { log } from "@/lib/utils";
 import { AuthMethod, IRelayPKP } from "@lit-protocol/types";
@@ -6,10 +7,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
 import { LitActionResource } from "@lit-protocol/auth-helpers";
-import { AUTH_METHOD_SCOPE, AUTH_METHOD_TYPE, LIT_ABILITY, LIT_NETWORK } from "@lit-protocol/constants";
+import { AUTH_METHOD_SCOPE, AUTH_METHOD_TYPE, LIT_ABILITY } from "@lit-protocol/constants";
 import { LitPKPResource } from "@lit-protocol/auth-helpers";
-import { PKPEthersWallet } from "@lit-protocol/pkp-ethers";
-import { LitContracts } from "@lit-protocol/contracts-sdk";
+
 import { getPersonalTransactionIpfsId, getUpdateWalletIpfsId } from "@/lib/lit/ipfs-id-env";
 import { litActionCodeForCommonUpgradableProxy } from "@/lib/lit-action-code/common-upgradable-proxy.lit";
 
@@ -27,7 +27,7 @@ export function Upgrade({
   // Handle mint button click
   const handleMint = async () => {
     if (!authMethod) return;
-    
+
     try {
       setIsMinting(true);
     } catch (error) {
@@ -40,12 +40,12 @@ export function Upgrade({
   // Handle upgrade button click (empty implementation for now)
   const handleUpgrade = async () => {
     if (!authMethod) return;
-    
+
     try {
       setIsUpgrading(true);
 
       const sessionSigs = await getCustomAuthSessionSigs();
-      
+
       if (!sessionSigs) {
         log('Failed to get session signatures');
         return;
@@ -53,10 +53,11 @@ export function Upgrade({
       log('sessionSigs', sessionSigs)
 
       const ipfsIdHex = await getUpdateWalletIpfsId('hex')
-      
-      const response = await litNodeClient.executeJs({
+
+      const litClient = await getLitClient();
+      const response = await litClient.executeJs({
         code: litActionCodeForCommonUpgradableProxy,
-        sessionSigs,
+        authContext: sessionSigs,
         jsParams: {
           publicKey: actionPkp!.publicKey,
           litDatilNetwork: SELECTED_LIT_NETWORK,
@@ -90,59 +91,26 @@ export function Upgrade({
 
   const handleCheckPermittedAuthmethods = async () => {
     try {
-      if (!litNodeClient.ready) {
-        await litNodeClient.connect();
-      }
-
-      const sessionSigs = await getCustomAuthSessionSigs();
-      
-      if (!sessionSigs) {
-        log('Failed to get session signatures');
-        return;
-      }
-      const pkpWallet = new PKPEthersWallet({
-        controllerSessionSigs: sessionSigs,
-        pkpPubKey: actionPkp!.publicKey,
-        litNodeClient: litNodeClient,
-      });
-      
-      await pkpWallet.init();
-      log('pkpWallet init')
-
-      const litContracts = new LitContracts({
-        signer: pkpWallet,
-      });
-      await litContracts.connect();
-      log('litcontract conneected')
-
-      const permittedActions = await litContracts.pkpPermissionsContractUtils.read.getPermittedActions(actionPkp!.tokenId)
-      log('permitted actions', permittedActions)
-
-      const permittedAuthMethods = await litContracts.pkpPermissionsContract.read.getPermittedAuthMethods(actionPkp!.tokenId)
-      log('permitted authmethods', permittedAuthMethods)
+      log('handleCheckPermittedAuthmethods: LitContracts removed in v8. Use chainApi on the network module instead.');
     } catch (err) {
       log('err', err);
-    } finally {
     }
   }
 
   const handleRemoveLitAction = async () => {
-    if (!litNodeClient.ready) {
-      await litNodeClient.connect();
-    }
-    
     try {
       const sessionSigs = await getCustomAuthSessionSigs();
-      
+
       if (!sessionSigs) {
         log('Failed to get session signatures');
         return;
       }
       log('sessionSigs', sessionSigs)
-      
-      const response = await litNodeClient.executeJs({
+
+      const litClient = await getLitClient();
+      const response = await litClient.executeJs({
         code: litActionCodeForCommonUpgradableProxy,
-        sessionSigs,
+        authContext: sessionSigs,
         jsParams: {
           publicKey: actionPkp!.publicKey,
           litDatilNetwork: SELECTED_LIT_NETWORK,
@@ -168,25 +136,25 @@ export function Upgrade({
   return (
     <div className="space-y-6 p-4 border rounded-lg">
       <h2 className="text-xl font-semibold">PKP Management</h2>
-      
+
       <div className="space-y-2">
         <h3 className="text-sm font-medium">Current PKPs</h3>
         <div className="text-sm">
           <p>Action PKP: {actionPkp ? actionPkp.ethAddress : 'None'}</p>
         </div>
       </div>
-      
+
       <div className="flex gap-4">
-        <Button 
-          onClick={handleMint} 
+        <Button
+          onClick={handleMint}
           disabled={isMinting}
           className="flex-1"
         >
           {isMinting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Mint Personal PKP
         </Button>
-        <Button 
-          onClick={handleUpgrade} 
+        <Button
+          onClick={handleUpgrade}
           disabled={isUpgrading || !actionPkp}
           variant="outline"
           className="flex-1"
@@ -194,16 +162,16 @@ export function Upgrade({
           {isUpgrading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Upgrade PKP
         </Button>
-        <Button 
-          onClick={handleRemoveLitAction} 
+        <Button
+          onClick={handleRemoveLitAction}
           variant="outline"
           className="flex-1"
         >
           {isUpgrading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Remove Lit Action
         </Button>
-        <Button 
-          onClick={handleCheckPermittedAuthmethods} 
+        <Button
+          onClick={handleCheckPermittedAuthmethods}
           disabled={!actionPkp}
           variant="outline"
           className="flex-1"

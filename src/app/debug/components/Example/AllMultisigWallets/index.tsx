@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Button } from "@/components/ui/button";
 import { MultisigWallet } from '@/app/api/multisig/storage';
-import { AuthMethod, IRelayPKP, SessionSigs } from "@lit-protocol/types";
-import { AUTH_METHOD_TYPE, AUTH_METHOD_SCOPE, LIT_NETWORK } from "@lit-protocol/constants";
-import { litActionContext, litNodeClient, SELECTED_LIT_NETWORK } from "@/lib/lit";
+import { AuthMethod, IRelayPKP } from "@lit-protocol/types";
+import { AUTH_METHOD_TYPE, AUTH_METHOD_SCOPE } from "@lit-protocol/constants";
+import { litActionContext, SELECTED_LIT_NETWORK } from "@/lib/lit";
+import { getLitClient } from "@/lib/lit/providers";
 import { getMultisigTransactionIpfsId, getPersonalSignIpfsId, getUpdateWalletIpfsId } from "@/lib/lit/ipfs-id-env";
 import { log } from "@/lib/utils";
-import { LitContracts } from '@lit-protocol/contracts-sdk';
-import { PKPEthersWallet } from '@lit-protocol/pkp-ethers';
+
 import { litActionCodeForCommonUpgradableProxy } from '@/lib/lit-action-code/common-upgradable-proxy.lit';
 
 const upgradeIpfsFn = getMultisigTransactionIpfsId
@@ -16,7 +16,7 @@ const removeIpfsIdHex = '0x12203bcbfca3a322e7a605154112cffdad2b518cc8d91d0c49ebf
 interface AllMultisigWalletsProps {
   currentUserPkp: IRelayPKP | null;
   currentUserAuthMethod: AuthMethod | null;
-  sessionSigs: SessionSigs | null;
+  sessionSigs: any | null;
 }
 
 export function AllMultisigWallets({
@@ -27,19 +27,19 @@ export function AllMultisigWallets({
   const [wallets, setWallets] = useState<MultisigWallet[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  
+
   useEffect(() => {
     async function fetchWallets() {
       try {
         setLoading(true);
         const response = await fetch('/api/multisig/all');
-        
+
         if (!response.ok) {
           throw new Error(`Error: ${response.status}`);
         }
-        
+
         const data = await response.json();
-        
+
         if (data.success) {
           setWallets(data.data);
         } else {
@@ -64,10 +64,11 @@ export function AllMultisigWallets({
     try {
       setLoading(true);
       const ipfsIdHex = await upgradeIpfsFn('hex')
-      
-      const response = await litNodeClient.executeJs({
+
+      const litClient = await getLitClient();
+      const response = await litClient.executeJs({
         code: litActionCodeForCommonUpgradableProxy,
-        sessionSigs,
+        authContext: sessionSigs,
         jsParams: {
           publicKey: wallet.pkp.publicKey,
           litDatilNetwork: SELECTED_LIT_NETWORK,
@@ -97,10 +98,11 @@ export function AllMultisigWallets({
 
     try {
       setLoading(true);
-      
-      const response = await litNodeClient.executeJs({
+
+      const litClient = await getLitClient();
+      const response = await litClient.executeJs({
         code: litActionCodeForCommonUpgradableProxy,
-        sessionSigs,
+        authContext: sessionSigs,
         jsParams: {
           publicKey: wallet.pkp.publicKey,
           litActionContext,
@@ -123,53 +125,21 @@ export function AllMultisigWallets({
   };
 
   const handleCheckPermittedLitActions = async (wallet: MultisigWallet) => {
-    try {
-      if (!litNodeClient.ready) {
-        await litNodeClient.connect();
-      }
-
-      if (!sessionSigs) {
-        return;
-      }
-
-      setLoading(true);
-
-      const pkpWallet = new PKPEthersWallet({
-        controllerSessionSigs: sessionSigs,
-        pkpPubKey: currentUserPkp!.publicKey,
-        litNodeClient: litNodeClient,
-      });
-      
-      await pkpWallet.init();
-      log('pkpWallet init')
-
-      const litContracts = new LitContracts({
-        signer: pkpWallet,
-      });
-      await litContracts.connect();
-      log('litcontract conneected')
-
-      const permittedActions = await litContracts.pkpPermissionsContractUtils.read.getPermittedActions(wallet.pkp.tokenId)
-      log('permitted actions', permittedActions)
-    } catch (err) {
-      log('err', err);
-    } finally {
-      setLoading(false);
-    }
+    log('LitContracts removed in v8. Use chainApi on the network module instead.');
   };
 
   return (
     <div className="p-4">
       <h1 className="text-xl font-bold mb-4">All Multisig Wallets</h1>
-      
+
       {loading && <p>Loading wallets...</p>}
-      
+
       {error && <p className="text-red-500">Error: {error}</p>}
-      
+
       {!loading && !error && wallets.length === 0 && (
         <p>No multisig wallets found.</p>
       )}
-      
+
       {wallets.length > 0 && (
         <div>
           <p className="mb-2">Total wallets: {wallets.length}</p>
@@ -180,24 +150,24 @@ export function AllMultisigWallets({
                   <div className="flex items-center justify-between">
                     <span className="font-medium">{wallet.name || "Unnamed Wallet"}</span>
                     <div className="flex space-x-2">
-                      <Button 
-                        size="sm" 
+                      <Button
+                        size="sm"
                         variant="outline"
                         disabled={loading}
                         onClick={() => handleUpgrade(wallet)}
                       >
                         Upgrade
                       </Button>
-                      <Button 
-                        size="sm" 
+                      <Button
+                        size="sm"
                         variant="outline"
                         disabled={loading}
                         onClick={() => handleRemoveLitAction(wallet)}
                       >
                         Remove Lit Action
                       </Button>
-                      <Button 
-                        size="sm" 
+                      <Button
+                        size="sm"
                         variant="secondary"
                         disabled={loading}
                         onClick={() => handleCheckPermittedLitActions(wallet)}
@@ -206,7 +176,7 @@ export function AllMultisigWallets({
                       </Button>
                     </div>
                   </div>
-                  
+
                   <div className="text-sm">
                     <div>Address: {wallet.pkp.ethAddress}</div>
                     <div className="break-all">Public Key: {wallet.pkp.publicKey}</div>
@@ -214,7 +184,7 @@ export function AllMultisigWallets({
                       Threshold: {wallet.threshold} of {wallet.signers.length}
                     </div>
                   </div>
-                  
+
                   <div className="text-sm">
                     <div className="font-medium mb-1">Signers:</div>
                     <ul className="list-disc list-inside">

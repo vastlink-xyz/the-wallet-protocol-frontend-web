@@ -3,7 +3,6 @@
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardContent, CardTitle } from "@/components/ui/card";
 import { AUTH_METHOD_TYPE } from '@lit-protocol/constants';
-import { GoogleProvider } from '@lit-protocol/lit-auth-client';
 
 export default function Social() {
   async function handleGoogleLogin() {

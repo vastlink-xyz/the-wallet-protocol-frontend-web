@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import { MessageProposal, MultisigWallet } from "@/app/api/multisig/storage";
-import { litNodeClient } from "@/lib/lit";
 import { getMultiProviderSessionSigs } from "@/lib/lit/pkpManager";
 import { approveProposal } from "@/app/wallet/[walletId]/details/proposals/utils/sign-proposal";
 import { executeTransactionProposal, executeWalletSettingsProposal } from "@/app/wallet/[walletId]/details/proposals/utils/execute-proposal";
@@ -258,9 +257,6 @@ export function useProposalActions({
       setExecutingStates(prev => ({ ...prev, [proposal.id]: true }));
       setIsDisabled(true);
       
-      if (!litNodeClient.ready) {
-        await litNodeClient.connect();
-      }
       const accessToken = await getCurrentAccessToken();
       if (!accessToken) {
         throw new Error('Access token not available');

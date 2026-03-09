@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { litActionContext, litNodeClient } from "@/lib/lit";
+import { litActionContext } from "@/lib/lit";
 import { getMultiProviderSessionSigs } from "@/lib/lit/pkpManager";
+import { getLitClient } from "@/lib/lit/providers";
 import { approveProposal } from "@/app/wallet/[walletId]/details/proposals/utils/sign-proposal";
 import { toast } from "react-toastify";
 import { AuthProviderType, getVastbaseAuthMethodType } from "@/lib/lit/custom-auth";
@@ -56,9 +57,6 @@ export function useAPIKeysProposalActions({
       setExecutingStates(prev => ({ ...prev, [proposal.id]: true }));
       setIsDisabled(true);
       
-      if (!litNodeClient.ready) {
-        await litNodeClient.connect();
-      }
       const accessToken = await getCurrentAccessToken();
       if (!accessToken) {
         throw new Error('Access token not available');
@@ -204,10 +202,6 @@ const signAPIKeysProposal = async ({
   const personalSignIpfsId = await getPersonalSignIpfsId('base58');
   log('prposal', proposal)
 
-  if (!litNodeClient.ready) {
-    await litNodeClient.connect();
-  }
-
   const sessionSigs = await getMultiProviderSessionSigs({
     pkpPublicKey: userPkp.publicKey,
     pkpTokenId: userPkp.tokenId,
@@ -219,9 +213,9 @@ const signAPIKeysProposal = async ({
   // Generate message for API Keys proposal (similar to team wallet)
   const message = `Execute API Keys Proposal: ${proposal.id}`;
 
-  const actionResponse = await litNodeClient.executeJs({
+  const actionResponse = await (await getLitClient()).executeJs({
     ipfsId: personalSignIpfsId,
-    sessionSigs,
+    authContext: sessionSigs,
     jsParams: {
       message,
       publicKey: userPkp.publicKey,
@@ -280,9 +274,9 @@ const executeAPIKeysProposal = async ({
   const message = `Execute API Keys Proposal: ${proposal.id}`;
 
   // Execute Lit Action for API Keys management
-  const result = await litNodeClient.executeJs({
+  const result = await (await getLitClient()).executeJs({
     ipfsId: apiKeyManagementIpfsId,
-    sessionSigs,
+    authContext: sessionSigs,
     jsParams: {
       action: 'execute_proposal',
       proposalId: proposal.id,

@@ -5,17 +5,14 @@ import {
 } from '@lit-protocol/constants';
 import {
   IRelayPKP,
-  MintRequestBody,
-  SessionSigs,
 } from '@lit-protocol/types';
-import { LitActionResource, LitPKPResource } from '@lit-protocol/auth-helpers';
 import { log } from '@/lib/utils';
 import { getMultiProviderAuthIpfsId, getPersonalTransactionIpfsId, getUpgradeIpfsId } from './ipfs-id-env';
 import { getPersonalSignIpfsId } from './ipfs-id-env';
 import { generateUnifiedAuthMethodId, getVastbaseAuthMethodType, AuthProviderType } from './custom-auth';
-import { litNodeClient, litRelay } from './providers';
+import { getLitAuthManager, getLitClient } from './providers';
 import { litActionContext } from './config';
-import { getCapacityDelegationAuthSig } from './capacityDelegationAughSig';
+
 /**
  * Get all PKPs for the user
  * Note: This function is currently not implemented and returns empty array
@@ -24,52 +21,32 @@ export async function getPKPs(): Promise<IRelayPKP[]> {
   return [];
 }
 
-export async function mintPKP(options: MintRequestBody): Promise<IRelayPKP> {
-  // Call relay to mint PKP
-  const mintResponse = await litRelay.mintPKP(JSON.stringify(options));
-    
-  if (!mintResponse || !mintResponse.requestId) {
-    throw new Error('Missing mint response or request ID from relay server');
-  }
-  
-  log('PKP mint request submitted:', mintResponse.requestId);
+/**
+ * Mint a PKP with custom auth methods by calling the server-side API route.
+ * In v8 Naga, on-chain PKP minting requires a payer wallet (private key) on the server.
+ */
+export async function mintPKP(options: any): Promise<IRelayPKP> {
+  const response = await fetch('/api/lit/mint-pkp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ options }),
+  });
 
-  let attempts = 3;
-  let response = null;
-
-  while (attempts > 0) {
-    try {
-      response = await litRelay.pollRequestUntilTerminalState(mintResponse.requestId);
-      break;
-    } catch (err) {
-      console.warn('Minting failed, retrying...', err);
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      attempts--;
-    }
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({ error: 'Mint failed' }));
+    throw new Error(err.error || 'PKP minting failed');
   }
 
-  if (!response || response.status !== 'Succeeded') {
-    throw new Error('PKP minting failed');
+  const data = await response.json();
+  if (!data.pkp) {
+    throw new Error('PKP minting failed: no PKP in response');
   }
-
-  if (!response.pkpEthAddress || !response.pkpTokenId || !response.pkpPublicKey) {
-    throw new Error('Response properties are undefined');
-  }
-
-  const newPKP: IRelayPKP = {
-    tokenId: response.pkpTokenId,
-    publicKey: response.pkpPublicKey,
-    ethAddress: response.pkpEthAddress,
-  };
-
-  console.log('new pkp', newPKP);
-
-  return newPKP;
+  return data.pkp as IRelayPKP;
 }
 
 /**
- * Mint PKP using LitRelay directly for custom auth methods
- * This function bypasses the provider system for custom authentication
+ * Mint the user's personal PKP with multiple auth methods (Lit Actions + custom auth).
+ * Delegates to the server-side API route which holds the payer private key.
  */
 export async function mintPersonalPKP({
   userEmail,
@@ -78,121 +55,89 @@ export async function mintPersonalPKP({
   userEmail: string;
   providerType: string;
 }): Promise<IRelayPKP> {
-  try {
-    log('Starting custom auth PKP minting for:', { userEmail, providerType });
+  log('Starting custom auth PKP minting for:', { userEmail, providerType });
 
-    const personalSignIpfsIdHex = await getPersonalSignIpfsId('hex')
-    const personalTransactionIpfsIdHex = await getPersonalTransactionIpfsId('hex')
-    const multiProviderAuthIpfsIdHex = await getMultiProviderAuthIpfsId('hex')
-    const upgradeIpfsIdHex = await getUpgradeIpfsId('hex')
-    
-    // Generate custom auth method details
-    const customAuthMethodType = getVastbaseAuthMethodType();
-    const customAuthMethodId = generateUnifiedAuthMethodId(userEmail);
+  const response = await fetch('/api/lit/mint-pkp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userEmail, providerType }),
+  });
 
-    const permittedAuthMethodTypes = [
-      AUTH_METHOD_TYPE.LitAction,
-      AUTH_METHOD_TYPE.LitAction,
-      AUTH_METHOD_TYPE.LitAction,
-      customAuthMethodType,
-    ]
-
-    const permittedAuthMethodIds = [
-      personalSignIpfsIdHex,
-      personalTransactionIpfsIdHex,
-      multiProviderAuthIpfsIdHex, // for multi provider auth
-      customAuthMethodId,
-    ]
-
-    const permittedAuthMethodPubkeys = ['0x', '0x', '0x', '0x']
-
-    const permittedAuthMethodScopes = [
-      [AUTH_METHOD_SCOPE.SignAnything],
-      [AUTH_METHOD_SCOPE.SignAnything],
-      [AUTH_METHOD_SCOPE.PersonalSign],
-      [AUTH_METHOD_SCOPE.PersonalSign], // for get pkp signature
-    ]
-
-    if (process.env.NEXT_PUBLIC_ENV === 'dev') {
-      // upgrade
-      permittedAuthMethodTypes.push(AUTH_METHOD_TYPE.LitAction);
-      permittedAuthMethodIds.push(upgradeIpfsIdHex)
-      permittedAuthMethodPubkeys.push('0x')
-      permittedAuthMethodScopes.push([AUTH_METHOD_SCOPE.SignAnything])
-    }
-    
-    // Prepare mint body for relay
-    const mintBody = {
-      keyType: 2, // Standard PKP type
-      permittedAuthMethodTypes,
-      permittedAuthMethodIds,
-      permittedAuthMethodPubkeys,
-      permittedAuthMethodScopes,
-      addPkpEthAddressAsPermittedAddress: true,
-      sendPkpToItself: true,
-    };
-    
-    log('Minting PKP with custom auth method:', {
-      authMethodType: customAuthMethodType,
-      authMethodId: customAuthMethodId,
-      mintBody
-    });
-    
-    // Call relay to mint PKP
-    const mintResponse = await litRelay.mintPKP(JSON.stringify(mintBody));
-    
-    if (!mintResponse || !mintResponse.requestId) {
-      throw new Error('Missing mint response or request ID from relay server');
-    }
-    
-    log('PKP mint request submitted:', mintResponse.requestId);
-    
-    // Poll for completion
-    let attempts = 3;
-    let pollResponse = null;
-    
-    while (attempts > 0) {
-      try {
-        pollResponse = await litRelay.pollRequestUntilTerminalState(mintResponse.requestId);
-        break;
-      } catch (err) {
-        console.warn('Minting poll failed, retrying...', err);
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        attempts--;
-      }
-    }
-    
-    if (!pollResponse || pollResponse.status !== 'Succeeded') {
-      throw new Error(`PKP minting failed: ${pollResponse?.status || 'Unknown error'}`);
-    }
-    
-    if (!pollResponse.pkpEthAddress || !pollResponse.pkpTokenId || !pollResponse.pkpPublicKey) {
-      throw new Error('Invalid PKP response: missing required fields');
-    }
-    
-    const newPKP: IRelayPKP = {
-      tokenId: pollResponse.pkpTokenId,
-      publicKey: pollResponse.pkpPublicKey,
-      ethAddress: pollResponse.pkpEthAddress,
-    };
-    
-    log('Custom auth PKP minted successfully:', {
-      ethAddress: newPKP.ethAddress,
-      tokenId: newPKP.tokenId,
-      publicKeyLength: newPKP.publicKey?.length
-    });
-    
-    return newPKP;
-    
-  } catch (error) {
-    console.error('Error minting custom auth PKP:', error);
-    throw error;
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({ error: 'Mint failed' }));
+    throw new Error(err.error || 'PKP minting failed');
   }
+
+  const data = await response.json();
+  if (!data.pkp) {
+    throw new Error('PKP minting failed: no PKP in response');
+  }
+
+  const newPKP = data.pkp as IRelayPKP;
+  log('Custom auth PKP minted successfully:', {
+    ethAddress: newPKP.ethAddress,
+    tokenId: newPKP.tokenId,
+    publicKeyLength: newPKP.publicKey?.length,
+  });
+
+  return newPKP;
 }
 
 /**
- * Get session signatures for multi-provider custom authentication
- * This function is designed for our custom auth system using Lit Actions for verification
+ * Create a v8 auth context for multi-provider custom authentication.
+ * Replaces v7's `getMultiProviderSessionSigs` which returned a `SessionSigsMap`.
+ *
+ * The returned authContext can be passed directly to `litClient.executeJs({ authContext, ... })`.
+ */
+export async function getMultiProviderAuthContext({
+  pkpPublicKey,
+  pkpTokenId,
+  accessToken,
+  providerType,
+  userEmail,
+}: {
+  pkpPublicKey: string;
+  pkpTokenId: string;
+  accessToken: string;
+  providerType: AuthProviderType;
+  userEmail: string;
+}): Promise<any> {
+  // Get the multi-provider auth Lit Action IPFS ID
+  const multiProviderAuthIpfsId = await getMultiProviderAuthIpfsId('base58');
+  log('Using multi-provider auth Lit Action:', multiProviderAuthIpfsId);
+
+  const litClient = await getLitClient();
+
+  const authContext = await getLitAuthManager().createCustomAuthContext({
+    pkpPublicKey,
+    authConfig: {
+      resources: [
+        [LIT_ABILITY.PKPSigning, '*'],
+        [LIT_ABILITY.LitActionExecution, '*'],
+      ],
+      expiration: new Date(Date.now() + 1000 * 60 * 10).toISOString(),
+    },
+    litClient,
+    customAuthParams: {
+      litActionIpfsId: multiProviderAuthIpfsId,
+      jsParams: {
+        providerType,
+        accessToken,
+        userEmail,
+        pkpTokenId,
+        authMethodType: getVastbaseAuthMethodType(),
+        litActionContext,
+      },
+    },
+  });
+
+  log('Auth context generated successfully');
+  return authContext;
+}
+
+/**
+ * Backward-compat alias: returns the v8 auth context.
+ * Callers should pass the result as `authContext` (not `sessionSigs`) to `executeJs`.
  */
 export async function getMultiProviderSessionSigs({
   pkpPublicKey,
@@ -206,51 +151,12 @@ export async function getMultiProviderSessionSigs({
   accessToken: string;
   providerType: AuthProviderType;
   userEmail: string;
-}): Promise<SessionSigs> {
-  try {
-    if (!litNodeClient.ready) {
-      await litNodeClient.connect();
-    }
-
-    // Get the multi-provider auth Lit Action IPFS ID
-    const multiProviderAuthIpfsId = await getMultiProviderAuthIpfsId('base58');
-    
-    log('Using multi-provider auth Lit Action:', multiProviderAuthIpfsId);
-
-    const capacityDelegationAuthSig = await getCapacityDelegationAuthSig();
-
-    const sessionSigs = await litNodeClient.getPkpSessionSigs({
-      pkpPublicKey,
-      // Use Lit Action for custom authentication verification
-      litActionIpfsId: multiProviderAuthIpfsId,
-      capabilityAuthSigs: [capacityDelegationAuthSig],
-      jsParams: {
-        providerType,
-        accessToken,
-        userEmail,
-        pkpTokenId,
-        authMethodType: getVastbaseAuthMethodType(),
-        litActionContext,
-      },
-      resourceAbilityRequests: [
-        {
-          resource: new LitPKPResource('*'),
-          ability: LIT_ABILITY.PKPSigning,
-        },
-        {
-          resource: new LitActionResource('*'),
-          ability: LIT_ABILITY.LitActionExecution,
-        }
-      ],
-      // Set expiration time (10 minutes like the example)
-      expiration: new Date(Date.now() + 1000 * 60 * 10).toISOString(),
-    });
-
-    log('Session signatures generated successfully');
-    return sessionSigs;
-
-  } catch (error) {
-    console.error('Error getting multi-provider session sigs:', error);
-    throw error;
-  }
+}): Promise<any> {
+  return getMultiProviderAuthContext({
+    pkpPublicKey,
+    pkpTokenId,
+    accessToken,
+    providerType,
+    userEmail,
+  });
 }

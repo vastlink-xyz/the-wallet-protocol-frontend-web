@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { litNodeClient } from "@/lib/lit/providers";
+import { getLitClient } from "@/lib/lit/providers";
 import { useCustomAuthSessionSigs } from "@/hooks/useAuthContext";
 import { log } from "@/lib/utils";
 import { IRelayPKP } from "@lit-protocol/types";
@@ -7,7 +7,6 @@ import { calculateCIDFromString, getLitActionIpfsCid, hexCidToBase58, uploadViaP
 import { AUTH_METHOD_TYPE } from "@lit-protocol/constants";
 import { ethers } from "ethers";
 import { editAuthmethodForDebugLitActionCode } from "@/app/debug/components/Example/EditAuthmethod/edit-authmethod-for-debug";
-import { encryptString } from "@lit-protocol/encryption";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { personalSignLitActionCode } from "@/lib/lit-action-code/proposal-sign.lit";
@@ -69,9 +68,9 @@ export function ExecuteLitActionCode({
     const authMethodId = authMethod.authMethodId;
     const authMethodType = authMethod.authMethodType
     try {
-      const response = await litNodeClient.executeJs({
+      const response = await (await getLitClient()).executeJs({
         code: litActionCode,
-        sessionSigs,
+        authContext: sessionSigs,
         jsParams: {
           authParams: {
             accessToken: await getCurrentAccessToken(),
@@ -110,9 +109,6 @@ export function ExecuteLitActionCode({
   }
 
   const handleEncryptData = async () => {
-    if (!litNodeClient.ready) {
-      await litNodeClient.connect();
-    }
     const dataToEncrypt = {
       "signers": [
         {
@@ -135,25 +131,22 @@ export function ExecuteLitActionCode({
       }
     }
 
-    const { ciphertext, dataToEncryptHash } = await encryptString(
-      {
-        accessControlConditions: [
-          {
-            "contractAddress": "",
-            "standardContractType": "",
-            "chain": "ethereum",
-            "method": "",
-            "parameters": ["QmXMCmxzm3PPQVzJuGcRp9CCmMXa4dQA5kZP9y6joCyXP3"],
-            "returnValueTest": {
-              "comparator": "=",
-              "value": ''
-            }
+    const { ciphertext, dataToEncryptHash } = await (await getLitClient()).encrypt({
+      accessControlConditions: [
+        {
+          "contractAddress": "",
+          "standardContractType": "",
+          "chain": "ethereum",
+          "method": "",
+          "parameters": ["QmXMCmxzm3PPQVzJuGcRp9CCmMXa4dQA5kZP9y6joCyXP3"],
+          "returnValueTest": {
+            "comparator": "=",
+            "value": ''
           }
-        ],
-        dataToEncrypt: JSON.stringify(dataToEncrypt),
-      },
-      litNodeClient,
-    );
+        }
+      ],
+      dataToEncrypt: new TextEncoder().encode(JSON.stringify(dataToEncrypt)),
+    });
     log('ciphertext', ciphertext);
     log('dataToEncryptHash', dataToEncryptHash);
   }
@@ -179,9 +172,9 @@ export function ExecuteLitActionCode({
     }
 
     try {
-      const response = await litNodeClient.executeJs({
+      const response = await (await getLitClient()).executeJs({
         code: litActionCode,
-        sessionSigs,
+        authContext: sessionSigs,
         jsParams: {
           accessToken,
           authMethodId,

@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { encryptString } from "@lit-protocol/encryption";
 import { LitAccessControlConditionResource } from "@lit-protocol/auth-helpers";
 import { executeSecuredLitAction } from "@/lib/lit/executeLitAction";
 import { log } from "@/lib/utils";
 import { VastbaseAuthMethod } from "@/lib/lit/custom-auth";
-import { litNodeClient } from "@/lib/lit";
+import { getLitClient } from "@/lib/lit/providers";
 import { getMultiProviderSessionSigs } from "@/lib/lit/pkpManager";
 import { useAuthContext } from "@/hooks/useAuthContext";
 import { useUserData } from "@/hooks/useUserData";
@@ -61,7 +60,7 @@ export function Encryption({ authMethod }: { authMethod: VastbaseAuthMethod }) {
     setError("");
     
     try {
-      await litNodeClient.connect();
+      const litClient = await getLitClient();
 
       // Define access control conditions - configure for Lit Action to access
       // We'll use the PKP's public key as the authorized key
@@ -80,13 +79,10 @@ export function Encryption({ authMethod }: { authMethod: VastbaseAuthMethod }) {
       ];
 
       // Encrypt data
-      const { ciphertext, dataToEncryptHash } = await encryptString(
-        {
-          accessControlConditions,
-          dataToEncrypt: inputText,
-        },
-        litNodeClient
-      );
+      const { ciphertext, dataToEncryptHash } = await litClient.encrypt({
+        accessControlConditions: accessControlConditions as any,
+        dataToEncrypt: new TextEncoder().encode(inputText),
+      });
 
       // Save encryption result
       setEncryptedData({ 
@@ -121,9 +117,6 @@ export function Encryption({ authMethod }: { authMethod: VastbaseAuthMethod }) {
     setError("");
     
     try {
-      // Connect to Lit network
-      await litNodeClient.connect();
-
       // Get access control conditions from localStorage
       const accessControlConditions = JSON.parse(localStorage.getItem("demoEncryptionConditions") || "[]");
 

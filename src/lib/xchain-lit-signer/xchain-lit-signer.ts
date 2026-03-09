@@ -1,7 +1,7 @@
 import { ClientKeystore as EVMClientKeystore, EVMClientParams, SignTransferParams, SignApproveParams } from '@xchainjs/xchain-evm'
 import { ISigner } from '@xchainjs/xchain-evm'
-import { litNodeClient } from '@/lib/lit'
 import { getPersonalTransactionIpfsId } from '@/lib/lit/ipfs-id-env'
+import { getLitClient } from '@/lib/lit/providers'
 import { FeeOption, TxHash, FeeRate, checkFeeBounds } from '@xchainjs/xchain-client'
 import { ethers } from "ethers";
 import {
@@ -101,9 +101,6 @@ export class LitEvmKeystoreSigner implements ISigner {
     }
 
     public async signTransfer({ tx }: SignTransferParams): Promise<TxHash> {
-        if (!litNodeClient.ready) {
-            await litNodeClient.connect()
-        }
         console.log('in signTransfer tx', tx)
         const toSign = ethers.utils.arrayify(
             ethers.utils.keccak256(ethers.utils.serializeTransaction(tx as any))
@@ -115,9 +112,10 @@ export class LitEvmKeystoreSigner implements ISigner {
         const transferAmountInEther = ethers.utils.formatEther(tx.value);
 
         console.log('transferAmountInEther', transferAmountInEther, this.otp, this.mfaMethodId)
-        const response = await litNodeClient.executeJs({
+        const litClient = await getLitClient()
+        const response = await litClient.executeJs({
             ipfsId,
-            sessionSigs: this.sessionSigs,
+            authContext: this.sessionSigs as any,
             jsParams: {
                 toSignTransaction: toSign,
                 transactionAmount: transferAmountInEther, // TODO: 将 tx.value 转换为字符串
@@ -165,18 +163,16 @@ export class LitEvmKeystoreSigner implements ISigner {
 
     async signApprove({ tx }: SignApproveParams): Promise<string> {
         console.log('in signApprove', tx)
-        if (!litNodeClient.ready) {
-            await litNodeClient.connect()
-        }
         const toSign = ethers.utils.arrayify(
             ethers.utils.keccak256(ethers.utils.serializeTransaction(tx as any))
         )
 
         const ipfsId = await getPersonalTransactionIpfsId('base58')
 
-        const response = await litNodeClient.executeJs({
-            ipfsId, // 不需要MFA的
-            sessionSigs: this.sessionSigs,
+        const litClient = await getLitClient()
+        const response = await litClient.executeJs({
+            ipfsId,
+            authContext: this.sessionSigs as any,
             jsParams: {
                 toSignTransaction: toSign,
                 transactionAmount: '0',
@@ -320,9 +316,10 @@ export class LitBtcClientKeystore extends BaseBtcClient {
         const SATS_PER_BTC = 100000000;
         const amountBTC = amountSats / SATS_PER_BTC;
 
-        const signResponse = await litNodeClient.executeJs({
+        const litClient = await getLitClient()
+        const signResponse = await litClient.executeJs({
             ipfsId,
-            sessionSigs: this.sessionSigs,
+            authContext: this.sessionSigs as any,
             jsParams: {
                 toSignTransaction: sighash,
                 transactionAmount: amountBTC.toString(),

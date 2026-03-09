@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Trash2, Plus, Save, Lock, X } from 'lucide-react';
 import { toast } from 'react-toastify';
-import { litNodeClient } from '@/lib/lit/providers';
+import { getLitClient } from '@/lib/lit/providers';
 import { getAPIKeyManagementIpfsId } from '@/lib/lit/ipfs-id-env';
 import { AuthProviderType, getVastbaseAuthMethodType } from '@/lib/lit/custom-auth';
 import { useAuthContext } from '@/hooks/useAuthContext';
@@ -198,11 +198,6 @@ export default function APIManagementPage() {
 
     setIsLoading(true);
     try {
-      // Connect to Lit Network
-      if (!litNodeClient.ready) {
-        await litNodeClient.connect();
-      }
-
       // Get API Key Management Lit Action IPFS ID for default access control
       const apiKeyManagementIpfsId = await getAPIKeyManagementIpfsId('base58');
 
@@ -216,14 +211,15 @@ export default function APIManagementPage() {
       const accessControlConditions = generateAccessControlConditions(defaultIpfsIds);
 
       // Encrypt API Keys directly on frontend
-      const encryptedApiKeys = await litNodeClient.encrypt({
-        accessControlConditions,
+      const litClient = await getLitClient();
+      const encryptedApiKeys = await litClient.encrypt({
+        accessControlConditions: accessControlConditions as any,
         dataToEncrypt: new TextEncoder().encode(JSON.stringify(defaultApiKeys))
       });
 
-      // Encrypt IPFS IDs directly on frontend  
-      const encryptedIpfsIds = await litNodeClient.encrypt({
-        accessControlConditions,
+      // Encrypt IPFS IDs directly on frontend
+      const encryptedIpfsIds = await litClient.encrypt({
+        accessControlConditions: accessControlConditions as any,
         dataToEncrypt: new TextEncoder().encode(JSON.stringify(defaultIpfsIds))
       });
 
@@ -382,11 +378,6 @@ export default function APIManagementPage() {
 
     setIsLoading(true);
     try {
-      // Connect to Lit Network
-      if (!litNodeClient.ready) {
-        await litNodeClient.connect();
-      }
-
       // Get API Key Management Lit Action IPFS ID
       const apiKeyManagementIpfsId = await getAPIKeyManagementIpfsId('base58');
 
@@ -398,9 +389,10 @@ export default function APIManagementPage() {
 
       // Call the API Key Management Lit Action to decrypt
       // The Lit Action will fetch encrypted data from the database internally
-      const result = await litNodeClient.executeJs({
+      const litClient = await getLitClient();
+      const result = await litClient.executeJs({
         ipfsId: apiKeyManagementIpfsId,
-        sessionSigs,
+        authContext: sessionSigs,
         jsParams: {
           action: 'decrypt',
           multisigWalletId: walletId,

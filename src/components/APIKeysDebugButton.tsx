@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Bug, Loader2, Play, CheckCircle2, AlertCircle } from 'lucide-react';
 import { toast } from 'react-toastify';
-import { litNodeClient } from '@/lib/lit/providers';
+import { getLitClient } from '@/lib/lit/providers';
 import { getDebugAPIKeysIpfsId } from '@/lib/lit/ipfs-id-env';
 import { AuthProviderType, getVastbaseAuthMethodType } from '@/lib/lit/custom-auth';
 import { useAuthContext } from '@/hooks/useAuthContext';
@@ -58,11 +58,6 @@ export function APIKeysDebugButton({
     setLastError(null);
     
     try {
-      // Connect to Lit Network
-      if (!litNodeClient.ready) {
-        await litNodeClient.connect();
-      }
-
       // Get debug API keys Lit Action IPFS ID
       const debugIpfsId = await getDebugAPIKeysIpfsId('base58');
       log('Debug IPFS ID:', debugIpfsId);
@@ -74,9 +69,10 @@ export function APIKeysDebugButton({
       }
 
       // Call the debug Lit Action
-      const result = await litNodeClient.executeJs({
+      const litClient = await getLitClient();
+      const result = await litClient.executeJs({
         ipfsId: debugIpfsId,
-        sessionSigs,
+        authContext: sessionSigs,
         jsParams: {
           action: 'print_keys',
           multisigWalletId: walletId,

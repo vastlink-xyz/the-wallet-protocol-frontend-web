@@ -4,7 +4,7 @@ import { SUPPORTED_TOKENS_INFO, TokenType } from '@/lib/web3/token'
 import { getMultiProviderSessionSigs } from '@/lib/lit/pkpManager'
 import { getPersonalTransactionIpfsId } from '@/lib/lit/ipfs-id-env'
 import { toast } from 'react-toastify'
-import { litNodeClient } from '@/lib/lit/providers'
+import { getLitClient } from '@/lib/lit/providers'
 import { log } from '@/lib/utils'
 import { SendTransactionDialogState } from '@/components/Transaction/SendTransactionDialog'
 import { AuthProviderType } from '@/lib/lit/custom-auth'
@@ -86,10 +86,6 @@ export const executePersonalTransaction = async ({
       throw new Error('Failed to get transaction data')
     }
 
-    if (!litNodeClient.ready) {
-      await litNodeClient.connect()
-    }
-
     const sessionSigs = await getMultiProviderSessionSigs({
       pkpPublicKey: litActionPkp.publicKey,
       pkpTokenId: litActionPkp.tokenId,
@@ -100,10 +96,11 @@ export const executePersonalTransaction = async ({
 
     const ipfsId = await getPersonalTransactionIpfsId('base58')
 
+    const litClient = await getLitClient()
     // Execute transaction
-    const response = await litNodeClient.executeJs({
+    const response = await litClient.executeJs({
       ipfsId,
-      sessionSigs,
+      authContext: sessionSigs,
       jsParams: {
         toSignTransaction: txData.toSign,
         transactionAmount: amount,
